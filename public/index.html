@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Local Network Chat</title>
+</head>
+<body style="font-family: Arial, sans-serif; padding: 20px;">
+
+    <h1>Local Network Chat</h1>
+
+    <div id="loginScreen">
+        <input id="myPassword" type="password" placeholder="Password">
+        <button onclick="login()">Login</button>
+    </div>
+
+    <div id="mainScreen" style="display:none;">
+        
+        <h3>1. See Who is Around</h3>
+        <button onclick="scanNetwork()">Scan Network</button>
+        <pre id="networkIps" style="background:#eee; padding:10px; height:150px; overflow-y:auto;"></pre>
+
+        <h3>2. Start a Chat</h3>
+        <input id="targetIp" type="text" placeholder="Type their IP here (e.g. 192.168.1.5)">
+        <button onclick="startChat()">Start Chatting</button>
+
+        <div id="chatBox" style="display:none; margin-top: 20px;">
+            <hr>
+            <h4 id="chattingWith">Chatting with...</h4>
+            
+            <ul id="messageList" style="height: 200px; overflow-y: auto; border: 1px solid #ccc; padding: 10px; background: #fafafa; list-style: none;"></ul>
+            
+            <input id="msgText" type="text" placeholder="Type a message..." style="width: 70%;">
+            <button onclick="sendMsg()">Send</button>
+        </div>
+
+    </div>
+
+    <script>
+        let currentTargetIp = "";
+        let chatTimer;
+
+        function login() {
+            let pass = document.getElementById('myPassword').value;
+            fetch('/login', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({password: pass})
+            }).then(res => {
+                if(res.ok) {
+                    document.getElementById('loginScreen').style.display = 'none';
+                    document.getElementById('mainScreen').style.display = 'block';
+                } else {
+                    alert("Wrong Password!");
+                }
+            });
+        }
+
+        function scanNetwork() {
+            document.getElementById('networkIps').innerText = "Scanning... please wait...";
+            fetch('/scaney')
+                .then(res => res.text())
+                .then(text => {
+                    document.getElementById('networkIps').innerText = text;
+                });
+        }
+
+        function startChat() {
+            currentTargetIp = document.getElementById('targetIp').value.trim();
+            if(currentTargetIp === "") return alert("Please type an IP address first!");
+            
+            document.getElementById('chatBox').style.display = 'block';
+            document.getElementById('chattingWith').innerText = "Chatting with: " + currentTargetIp;
+            
+            // Load messages immediately, then set an interval to check every 2 seconds
+            loadMsgs();
+            clearInterval(chatTimer); // Stop old timers if we switch chats
+            chatTimer = setInterval(loadMsgs, 2000); 
+        }
+
+        function sendMsg() {
+            let text = document.getElementById('msgText').value;
+            if(text.trim() === "") return;
+
+            fetch('/sendmsg', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ toIp: currentTargetIp, text: text })
+            }).then(() => {
+                document.getElementById('msgText').value = ""; // Clear the input
+                loadMsgs(); // Immediately show your sent message
+            });
+        }
+
+        function loadMsgs() {
+            fetch('/getmsgs', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ targetIp: currentTargetIp })
+            })
+            .then(res => res.json())
+            .then(msgs => {
+                let list = document.getElementById('messageList');
+                list.innerHTML = "";
+                
+                msgs.forEach(m => {
+                    // Check if the message is from me or them to label it properly
+                    let senderLabel = (m.from === currentTargetIp) ? `<b style="color:red;">Them:</b>` : `<b style="color:blue;">Me:</b>`;
+                    list.innerHTML += `<li style="margin-bottom: 5px;">${senderLabel} ${m.text}</li>`;
+                });
+            });
+        }
+    </script>
+
+</body>
+</html>
